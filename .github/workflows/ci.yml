@@ -23,7 +23,6 @@ jobs:
         run: make test
       - name: Validate mission data
         run: make check-data
-      # Задача семинара: добавьте два шага проверки перед сборкой страницы.
       - name: Build Mission Control page
         run: make site report
       - name: Upload mission report
@@ -60,3 +59,19 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+  tag:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Create and push tag
+        run: |
+          git tag "release-${GITHUB_RUN_NUMBER}"
+          git push origin "refs/tags/release-${GITHUB_RUN_NUMBER}"
