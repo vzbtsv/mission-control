@@ -3,6 +3,7 @@ name: Mission Control
 on:
   push:
     branches: [main]
+
   pull_request:
     branches: [main]
 
@@ -16,16 +17,36 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
+
+    outputs:
+      is_merge: ${{ steps.merge.outputs.is_merge }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      - name: Check merge commit
+        id: merge
+        run: |
+          parents=$(git show -s --format=%P HEAD | wc -w)
+
+          if [ "$parents" -ge 2 ]; then
+              echo "is_merge=true" >> "$GITHUB_OUTPUT"
+          else
+              echo "is_merge=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run unit tests
         run: make test
+
       - name: Validate mission data
         run: make check-data
-      # Задача семинара: добавьте два шага проверки перед сборкой страницы.
+
       - name: Build Mission Control page
         run: make site report
+
       - name: Upload mission report
         uses: actions/upload-artifact@v4
         with:
@@ -39,24 +60,47 @@ jobs:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+
     permissions:
       pages: write
       id-token: write
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - name: Download verified site
         uses: actions/download-artifact@v4
         with:
           name: mission-report
           path: release
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+
       - name: Upload page
         uses: actions/upload-pages-artifact@v4
         with:
           path: release/site
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  tag:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify.outputs.is_merge == 'true'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Create and push tag
+        run: |
+          git tag "release-${GITHUB_RUN_NUMBER}"
+          git push origin "refs/tags/release-${GITHUB_RUN_NUMBER}"
