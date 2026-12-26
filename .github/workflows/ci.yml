@@ -61,7 +61,7 @@ jobs:
         uses: actions/deploy-pages@v4
   tag:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'merge' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
 
     permissions:
