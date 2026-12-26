@@ -6,18 +6,30 @@ on:
 
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
+
+  pull_request_target:
+    branches: [main]
+    types: [closed]
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    if: >-
+      github.event_name != 'pull_request_target' ||
+      (github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+
     runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
 
       - name: Run unit tests
         run: make test
@@ -26,7 +38,7 @@ jobs:
         run: make check-data
 
       - name: Build Mission Control page
-        run: make site report
+        run: GITHUB_SHA="$(git rev-parse HEAD)" make site report
 
       - name: Upload mission report
         uses: actions/upload-artifact@v4
@@ -39,12 +51,21 @@ jobs:
 
   deploy:
     needs: verify
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
     runs-on: ubuntu-24.04
 
     permissions:
       pages: write
       id-token: write
+
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
 
     environment:
       name: github-pages
@@ -71,7 +92,12 @@ jobs:
 
   tag:
     needs: verify
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
     runs-on: ubuntu-24.04
 
     permissions:
